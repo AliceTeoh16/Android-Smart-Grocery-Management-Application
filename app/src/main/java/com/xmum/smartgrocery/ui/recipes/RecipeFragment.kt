@@ -366,9 +366,21 @@ class RecipeFragment : Fragment() {
                 textSize = 12f; setTextColor(0xFF7B8A7C.toInt()); setPadding(0, (10 * density).toInt(), 0, 0)
             })
         }
+        val optionAdapter = object : android.widget.ArrayAdapter<String>(
+            requireContext(), android.R.layout.simple_list_item_1, options
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                return (super.getView(position, convertView, parent) as android.widget.TextView).apply {
+                    setTextColor(0xFF24382B.toInt())
+                    textSize = 16f
+                    setPadding((24 * density).toInt(), (16 * density).toInt(), (24 * density).toInt(), (16 * density).toInt())
+                    isSingleLine = false
+                }
+            }
+        }
         val dialog = AlertDialog.Builder(requireContext())
             .setCustomTitle(title)
-            .setItems(options) { _, which ->
+            .setAdapter(optionAdapter) { _, which ->
                 val assignedTo = if (which == 0) "Me" else "Household"
                 viewModel.addSelectedMissingItemsToShoppingList(assignedTo)
             }

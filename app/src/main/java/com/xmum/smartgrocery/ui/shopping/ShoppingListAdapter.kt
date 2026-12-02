@@ -157,6 +157,7 @@ class ShoppingListAdapter(
 
     private fun ShoppingListItem.displayQuantityLabel(): String {
         val label = quantityLabel.ifBlank { quantityNeeded.toString() }
+        if (com.xmum.smartgrocery.utils.ManualShoppingUnits.stockUnit(addedBy, quantityNeeded, quantityLabel) != null) return label
         if (!isRetailPantryItem()) return label
         if (label.isRetailUnitLabel()) return label
         return if (itemName.isLiquidLikePantryName() || label.isLiquidLikeUnit()) {

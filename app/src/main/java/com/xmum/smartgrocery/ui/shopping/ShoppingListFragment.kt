@@ -462,6 +462,9 @@ class ShoppingListFragment : Fragment() {
         // Keep the original dialog buttons and their listeners as the action owners.
         (dialog.getButton(AlertDialog.BUTTON_POSITIVE).parent as? View)?.visibility = View.GONE
         dialog.window?.apply {
+            // AlertDialog cannot detect Compose text editors and otherwise blocks their IME.
+            clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             setLayout((resources.displayMetrics.widthPixels - dp(48)).coerceAtMost(dp(560)), ViewGroup.LayoutParams.WRAP_CONTENT)
         }

@@ -109,6 +109,24 @@ class ChecklistInventorySelectionUiTest {
         assertEquals(4, database.groceryDao().getItemById(tomato)!!.quantity)
         assertTrue(database.shoppingListDao().getShoppingListItems().first().isEmpty())
     }
+    @Test fun shoppingTargetOptionsHaveReadableTextOnTheCreamDialog() = fixture {
+        click("Add Selected (3) to Shopping List")
+        visit("Personal Shopping List")
+        listOf("Personal Shopping List", "Household / Shared Shopping List").forEach { label ->
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(label))
+                .check { view, error ->
+                    if (error != null) throw error
+                    assertEquals(0xFF24382B.toInt(), (view as android.widget.TextView).currentTextColor)
+                    assertFalse(view.isSingleLine)
+                }
+        }
+        instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
+            java.io.File(instrumentation.targetContext.getExternalFilesDir(null), "shopping-target-contrast.png")
+                .outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        assertTrue(database.shoppingListDao().getShoppingListItems().first().isEmpty())
+    }
     private fun state(): ChecklistUiState {
         var state: ChecklistUiState? = null
         scenario!!.onActivity { state = ViewModelProvider(it)[RecipeViewModel::class.java].uiState.value }

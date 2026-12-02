@@ -29,12 +29,25 @@ class ShoppingTotalPriceTest {
         verifyTotal("Milk", "Dairy", "Me", 3, "12.00", 3, recreate = true)
     }
 
-    @Test fun householdPantryTotalRemainsCorrectWithExistingPackageQuantityBehavior(): Unit = runBlocking {
-        verifyTotal("Rice", "Pantry", "Household", 3, "10.00", 1, recreate = false)
+    @Test fun householdExplicitPiecesAreNotReplacedByAGuessedPackage(): Unit = runBlocking {
+        verifyTotal("Rice", "Pantry", "Household", 3, "10.00", 3, recreate = false)
+    }
+
+    @Test fun dozenSurvivesRecreationAndPurchasesTwelvePieces(): Unit = runBlocking {
+        verifyTotal("Eggs", "Dairy", "Me", 12, "10.00", 12, recreate = true, inputQuantity = "1", unit = "dozen")
+    }
+
+    @Test fun fractionalKilogramsPurchaseGramsWithOneTotal(): Unit = runBlocking {
+        verifyTotal("Rice", "Pantry", "Household", 500, "5.00", 500, recreate = false, inputQuantity = "0.5", unit = "kg")
+    }
+
+    @Test fun bottlesKeepTheirUnitThroughPurchase(): Unit = runBlocking {
+        verifyTotal("Water", "Beverages", "Me", 2, "6.00", 2, recreate = false, unit = "bottles")
     }
 
     private suspend fun verifyTotal(name: String, category: String, assignee: String, quantity: Int,
-        total: String, purchasedQuantity: Int, recreate: Boolean) {
+        total: String, purchasedQuantity: Int, recreate: Boolean,
+        inputQuantity: String = quantity.toString(), unit: String = "pcs") {
         db.clearAllTables(); db.useTestAccount("total-buyer")
         val manager = SessionManager(db)
         val home = manager.createHousehold("Price household")
@@ -47,8 +60,13 @@ class ShoppingTotalPriceTest {
                 model = ViewModelProvider(activity.supportFragmentManager.findFragmentById(R.id.fragment_container)!!)[ShoppingListViewModel::class.java]
                 AddShoppingItemDialog.newInstance(name, quantity).showNow(activity.supportFragmentManager, "total-price-form")
             }
+            if (unit != "pcs") {
+                click("Choose Unit")
+                click(unit)
+            }
             scenario.onActivity { activity ->
                 val binding = formBinding(activity)
+                binding.editShoppingQuantity.setText(inputQuantity)
                 binding.editShoppingPrice.setText(total)
                 binding.spinnerShoppingCategory.setText(category, false)
                 binding.spinnerShoppingAssignee.setText(assignee, false)
@@ -61,8 +79,9 @@ class ShoppingTotalPriceTest {
                     activity.supportFragmentManager.executePendingTransactions()
                     model = ViewModelProvider(activity.supportFragmentManager.findFragmentById(R.id.fragment_container)!!)[ShoppingListViewModel::class.java]
                     assertEquals(total, formBinding(activity).editShoppingPrice.text.toString())
-                    assertEquals(quantity.toString(), formBinding(activity).editShoppingQuantity.text.toString())
+                    assertEquals(inputQuantity, formBinding(activity).editShoppingQuantity.text.toString())
                 }
+                eventually { findText(unit) != null }
             }
             instrumentation.waitForIdleSync(); Thread.sleep(500)
             instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
@@ -73,6 +92,8 @@ class ShoppingTotalPriceTest {
             scenario.onActivity { formBinding(it).buttonSaveShopping.performClick() }
             eventually { runBlocking { db.shoppingListDao().getShoppingListItems().first().size == 1 } }
             val row = db.shoppingListDao().getShoppingListItems().first().single()
+            val stockUnit = com.xmum.smartgrocery.utils.InventoryUnits.stockUnit(unit)
+            assertEquals("$quantity $stockUnit", row.quantityLabel)
             val amount = total.toDouble()
             assertEquals(amount / quantity, row.estimatedUnitPrice, 0.000001)
             assertEquals(if (assignee == "Me") null else home.householdId, row.householdId)
@@ -82,8 +103,10 @@ class ShoppingTotalPriceTest {
             eventually { runBlocking { db.shoppingListDao().getShoppingListItems().first().isEmpty() && db.groceryDao().getPurchaseHistory().first().isNotEmpty() } }
             val purchased = db.groceryDao().getAllItemsOnce().single()
             assertEquals(purchasedQuantity, purchased.quantity)
+            assertEquals(stockUnit, purchased.unit)
             assertEquals(amount, purchased.quantity * purchased.price, 0.000001)
             assertEquals(amount, db.groceryDao().getPurchaseHistory().first().sumOf { it.amountChanged * it.unitPriceAtChange }, 0.000001)
+            assertEquals(stockUnit, db.groceryDao().getPurchaseHistory().first().single().unit)
         } finally { scenario.close() }
     }
 
@@ -93,11 +116,33 @@ class ShoppingTotalPriceTest {
     }
     private fun findText(text: String): AccessibilityNodeInfo? {
         fun find(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-            if (node.text?.toString() == text) return node
+            if (node.text?.toString() == text || node.contentDescription?.toString() == text) return node
             for (i in 0 until node.childCount) node.getChild(i)?.let { find(it)?.let { found -> return found } }
             return null
         }
         return instrumentation.uiAutomation.rootInActiveWindow?.let(::find)
+    }
+    private fun click(text: String) {
+        var attempts = 0
+        eventually {
+            val found = findText(text)
+            if (found != null) {
+                var node: AccessibilityNodeInfo = found
+                while (!node.isClickable && node.parent != null) node = node.parent
+                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } else {
+                val direction = if (attempts++ % 8 < 4) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                fun scroll(node: AccessibilityNodeInfo): Boolean {
+                    if (node.isScrollable && node.performAction(direction)) return true
+                    for (i in 0 until node.childCount) node.getChild(i)?.let { if (scroll(it)) return true }
+                    return false
+                }
+                instrumentation.uiAutomation.rootInActiveWindow?.let(::scroll)
+                false
+            }
+        }
+        instrumentation.waitForIdleSync()
     }
     private fun eventually(condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10000
