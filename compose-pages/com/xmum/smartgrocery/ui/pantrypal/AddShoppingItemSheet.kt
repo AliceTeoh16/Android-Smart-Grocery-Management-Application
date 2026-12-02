@@ -129,7 +129,8 @@ private fun ShoppingDropdown(label: String, value: String, options: List<String>
                     Icon(PantryIcons.ChevronDown, "Choose $label", Modifier.size(22.dp), tint = PantryColors.Muted)
                 }
             }
-            DropdownMenu(expanded, { expanded = false }, containerColor = PantryColors.Cream) {
+            DropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 280.dp),
+                containerColor = PantryColors.Cream) {
                 options.forEach { option ->
                     DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false })
                 }
