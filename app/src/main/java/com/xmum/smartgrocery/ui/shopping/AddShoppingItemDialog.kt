@@ -20,6 +20,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.xmum.smartgrocery.R
 import com.xmum.smartgrocery.databinding.BottomSheetShoppingItemBinding
+import com.xmum.smartgrocery.utils.InventoryUnits
 import com.xmum.smartgrocery.ui.pantrypal.AddShoppingItemSheet
 import com.xmum.smartgrocery.ui.pantrypal.PantryPalTheme
 import com.xmum.smartgrocery.ui.pantrypal.rememberBoundText
@@ -32,6 +33,7 @@ class AddShoppingItemDialog : BottomSheetDialogFragment() {
     private val binding get() = _binding!!
 
     private val viewModel: ShoppingListViewModel by viewModels()
+    private var selectedUnit by mutableStateOf("pcs")
 
     companion object {
         private const val ARG_PREFILLED_NAME = "prefilled_name"
@@ -65,6 +67,8 @@ class AddShoppingItemDialog : BottomSheetDialogFragment() {
         prefillData()
         setupListeners()
         restoreLegacyUiState(binding.root, savedInstanceState)
+        selectedUnit = savedInstanceState?.getString("shopping_unit")
+            ?.takeIf { it in InventoryUnits.OPTIONS } ?: "pcs"
         (view as ComposeView).setContent {
             val name by rememberBoundText(binding.editShoppingItemName)
             val quantity by rememberBoundText(binding.editShoppingQuantity)
@@ -72,6 +76,7 @@ class AddShoppingItemDialog : BottomSheetDialogFragment() {
             val category by rememberBoundText(binding.spinnerShoppingCategory)
             val assignee by rememberBoundText(binding.spinnerShoppingAssignee)
             var nameError by remember { mutableStateOf(binding.editShoppingItemName.error?.toString()) }
+            var quantityError by remember { mutableStateOf(binding.editShoppingQuantity.error?.toString()) }
             PantryPalTheme {
                 AddShoppingItemSheet(
                     name = name, quantity = quantity, price = price, category = category, assignee = assignee,
@@ -82,18 +87,32 @@ class AddShoppingItemDialog : BottomSheetDialogFragment() {
                         binding.spinnerShoppingAssignee.adapter.getItem(it).toString()
                     },
                     nameError = nameError,
+                    unit = selectedUnit, units = InventoryUnits.OPTIONS, quantityError = quantityError,
+                    quantityPreview = InventoryUnits.preview(quantity, selectedUnit),
                     onNameChange = {
                         binding.editShoppingItemName.setText(it)
                         binding.editShoppingItemName.error = null
                         nameError = null
                     },
-                    onQuantityChange = { binding.editShoppingQuantity.setText(it) },
+                    onQuantityChange = {
+                        binding.editShoppingQuantity.setText(it)
+                        binding.editShoppingQuantity.error = null
+                        quantityError = null
+                    },
+                    onUnitSelected = {
+                        selectedUnit = it
+                        binding.editShoppingQuantity.error = null
+                        quantityError = null
+                    },
                     onPriceChange = { binding.editShoppingPrice.setText(it) },
                     onCategorySelected = { binding.spinnerShoppingCategory.setText(it, false) },
                     onAssigneeSelected = { binding.spinnerShoppingAssignee.setText(it, false) },
                     onSave = {
                         binding.buttonSaveShopping.performClick()
-                        _binding?.let { nameError = it.editShoppingItemName.error?.toString() }
+                        _binding?.let {
+                            nameError = it.editShoppingItemName.error?.toString()
+                            quantityError = it.editShoppingQuantity.error?.toString()
+                        }
                     },
                     onCancel = { binding.buttonCancelShopping.performClick() },
                 )
@@ -112,6 +131,7 @@ class AddShoppingItemDialog : BottomSheetDialogFragment() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         _binding?.let { saveLegacyUiState(it.root, outState) }
+        outState.putString("shopping_unit", selectedUnit)
     }
 
     private fun setupDropdowns() {
@@ -149,7 +169,13 @@ class AddShoppingItemDialog : BottomSheetDialogFragment() {
             return
         }
 
-        val quantity = (binding.editShoppingQuantity.text?.toString()?.trim()?.toIntOrNull() ?: 1).coerceAtLeast(1)
+        val quantity = try {
+            InventoryUnits.stockQuantity(binding.editShoppingQuantity.text.toString(), selectedUnit, false)
+        } catch (error: IllegalArgumentException) {
+            binding.editShoppingQuantity.error = error.message
+            return
+        }
+        val quantityLabel = "$quantity ${InventoryUnits.stockUnit(selectedUnit)}"
         val totalPrice = binding.editShoppingPrice.text?.toString()?.trim()?.toDoubleOrNull() ?: 0.0
         // The form accepts a line total; existing storage and cart calculations use unit prices.
         val price = totalPrice / quantity
@@ -158,7 +184,7 @@ class AddShoppingItemDialog : BottomSheetDialogFragment() {
 
         binding.buttonSaveShopping.isEnabled = false
         viewLifecycleOwner.lifecycleScope.launch {
-            val error = viewModel.addManualItem(name, category, quantity, price, assignee)
+            val error = viewModel.addManualItem(name, category, quantity, price, assignee, quantityLabel)
             if (_binding == null) return@launch
             binding.buttonSaveShopping.isEnabled = true
             Toast.makeText(requireContext(), error ?: "$name added to shopping list", Toast.LENGTH_LONG).show()

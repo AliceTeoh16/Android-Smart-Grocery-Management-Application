@@ -24,9 +24,11 @@ import androidx.compose.ui.unit.sp
 fun AddShoppingItemSheet(
     name: String, quantity: String, price: String, category: String, assignee: String,
     categories: List<String>, assignees: List<String>, nameError: String?,
+    unit: String, units: List<String>, quantityError: String?, quantityPreview: String,
     onNameChange: (String) -> Unit, onQuantityChange: (String) -> Unit,
     onPriceChange: (String) -> Unit, onCategorySelected: (String) -> Unit,
-    onAssigneeSelected: (String) -> Unit, onSave: () -> Unit, onCancel: () -> Unit,
+    onAssigneeSelected: (String) -> Unit, onUnitSelected: (String) -> Unit,
+    onSave: () -> Unit, onCancel: () -> Unit,
 ) {
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.9f
     Surface(color = PantryColors.Cream, contentColor = PantryColors.Ink,
@@ -60,10 +62,13 @@ fun AddShoppingItemSheet(
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ShoppingField("Quantity", quantity, onQuantityChange, Modifier.weight(1f),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        ShoppingField("Total price (RM)", price, onPriceChange, Modifier.weight(1f),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            error = quantityError, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        ShoppingDropdown("Unit", unit, units, onUnitSelected, Modifier.weight(1f))
                     }
+                    Text(quantityPreview, Modifier.padding(top = 8.dp), fontSize = 12.sp, color = PantryColors.Muted)
+                    Spacer(Modifier.height(16.dp))
+                    ShoppingField("Total price (RM)", price, onPriceChange,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     Text("Estimated total for the quantity above.", Modifier.padding(top = 8.dp), fontSize = 12.sp, color = PantryColors.Muted)
                     Spacer(Modifier.height(16.dp))
                     ShoppingDropdown("Assign to", assignee, assignees, onAssigneeSelected)
@@ -110,9 +115,10 @@ private fun ShoppingField(label: String, value: String, onValueChange: (String) 
 }
 
 @Composable
-private fun ShoppingDropdown(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
+private fun ShoppingDropdown(label: String, value: String, options: List<String>, onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier) {
     var expanded by remember { mutableStateOf(false) }
-    Column {
+    Column(modifier) {
         ShoppingLabel(label)
         Box {
             Surface(onClick = { expanded = true }, color = Color.White, shape = RoundedCornerShape(14.dp),

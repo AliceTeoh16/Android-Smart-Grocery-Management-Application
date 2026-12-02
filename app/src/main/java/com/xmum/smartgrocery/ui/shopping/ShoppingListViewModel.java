@@ -22,6 +22,7 @@ import com.xmum.smartgrocery.utils.AndroidCoroutines;
 import com.xmum.smartgrocery.utils.DateUtils;
 import com.xmum.smartgrocery.utils.ExpiryEstimator;
 import com.xmum.smartgrocery.utils.GroceryCategories;
+import com.xmum.smartgrocery.utils.ManualShoppingUnits;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -124,8 +125,15 @@ public final class ShoppingListViewModel extends AndroidViewModel {
     @Nullable
     public Object addManualItem(@NonNull String name, @NonNull String category, int quantityNeeded,
             double estimatedUnitPrice, @NonNull String assignedTo, @NonNull Continuation<? super String> completion) {
+        return addManualItem(name, category, quantityNeeded, estimatedUnitPrice, assignedTo, "", completion);
+    }
+
+    @Nullable
+    public Object addManualItem(@NonNull String name, @NonNull String category, int quantityNeeded,
+            double estimatedUnitPrice, @NonNull String assignedTo, @NonNull String quantityLabel,
+            @NonNull Continuation<? super String> completion) {
         return AndroidCoroutines.<String>recoverCall(next -> AndroidCoroutines.<Unit, String>then(
-                        write -> shopping.addManualItem(name, category, quantityNeeded, estimatedUnitPrice, assignedTo, write),
+                        write -> shopping.addManualItem(name, category, quantityNeeded, estimatedUnitPrice, assignedTo, quantityLabel, write),
                         (unused, resumed) -> null, next),
                 error -> error.getMessage() == null ? "Unable to add this shopping item." : error.getMessage(), completion);
     }
@@ -215,10 +223,12 @@ public final class ShoppingListViewModel extends AndroidViewModel {
                         return AndroidCoroutines.<Unit, Unit>then(write -> groceries.update(repriced, write),
                                 (unused, update) -> groceries.updateQuantity(inventory.getId(), total, update), next);
                     }
+                    String manualUnit = ManualShoppingUnits.stockUnit(item.getAddedBy(), item.getQuantityNeeded(), item.getQuantityLabel());
                     GroceryItem draft = new GroceryItem(0, item.getItemName(), purchased, price, item.getCategory(),
                             ExpiryEstimator.estimateExpiryTimestamp(item.getItemName(), item.getCategorySelection()),
                             GroceryCategories.defaultThreshold(item.getCategory()), System.currentTimeMillis(),
-                            item.getSubcategory(), "", null, null, null, null, null);
+                            item.getSubcategory(), "", null, null, null, null, null,
+                            manualUnit == null ? "pcs" : manualUnit, "Not set");
                     return AndroidCoroutines.<Long, Unit>then(write -> groceries.insert(draft, write),
                             (id, unused) -> Unit.INSTANCE, next);
                 }, completion);
@@ -241,6 +251,9 @@ public final class ShoppingListViewModel extends AndroidViewModel {
     }
 
     private static int purchasedInventoryQuantity(ShoppingListItem item) {
+        if (ManualShoppingUnits.stockUnit(item.getAddedBy(), item.getQuantityNeeded(), item.getQuantityLabel()) != null) {
+            return Math.max(1, item.getQuantityNeeded());
+        }
         boolean pantry = GroceryCategories.isFood(item.getCategory())
                 && (isPantryText(item.getCategorySelection()) || isPantryText(item.getItemName()));
         return pantry ? 1 : Math.max(1, item.getQuantityNeeded());
