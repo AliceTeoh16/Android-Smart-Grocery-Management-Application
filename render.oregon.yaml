@@ -1,0 +1,35 @@
+# Replacement Free host for the existing backend. No database is created or imported.
+# Render copies the existing credentials internally; secret values never enter this file.
+services:
+  - type: web
+    name: shelfwise-oregon-backend
+    runtime: node
+    region: oregon
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --omit=dev && npm --prefix sharing ci --omit=dev
+    startCommand: node deploy/start.mjs
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: GEMINI_API_KEY
+        fromService:
+          type: web
+          name: shelfwise-free-backend
+          envVarKey: GEMINI_API_KEY
+      - key: SHARING_STORAGE
+        value: turso
+      - key: SHARING_IMPORT_MODE
+        value: "false"
+      - key: TURSO_DATABASE_URL
+        fromService:
+          type: web
+          name: shelfwise-free-backend
+          envVarKey: TURSO_DATABASE_URL
+      - key: TURSO_AUTH_TOKEN
+        fromService:
+          type: web
+          name: shelfwise-free-backend
+          envVarKey: TURSO_AUTH_TOKEN
