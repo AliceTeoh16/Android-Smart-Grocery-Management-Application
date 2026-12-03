@@ -78,8 +78,16 @@ public abstract class ShoppingListDao extends ScopedDao {
     protected abstract void moveToScope(int id, @NonNull String userId, @Nullable String householdId,
             @NonNull String assignedTo, long updatedAt);
 
-    @Query("DELETE FROM shopping_list_items WHERE (isChecked = 1) AND " + ScopeSql.MATCH)
-    protected abstract void deleteCheckedNow();
+    @Query("DELETE FROM shopping_list_items WHERE " + ScopeSql.MATCH)
+    protected abstract void deleteAllScopedNow();
+
+    @Transaction
+    protected void clearAllNow(@NonNull DataScope expectedScope) {
+        if (!expectedScope.equals(requireScopeNow())) {
+            throw new IllegalStateException("Shopping list changed. Open Clear list again and try again.");
+        }
+        deleteAllScopedNow();
+    }
 
     @Query("DELETE FROM shopping_list_items WHERE (sourceItemId = :sourceItemId) AND " + ScopeSql.MATCH)
     protected abstract void deleteBySourceItemIdNow(int sourceItemId);
@@ -331,8 +339,8 @@ public abstract class ShoppingListDao extends ScopedDao {
     }
 
     @NonNull
-    public final Object deleteChecked(@NonNull Continuation<? super Unit> continuation) {
-        return executeWrite(this::deleteCheckedNow, continuation);
+    public final Object clearAll(@NonNull DataScope expectedScope, @NonNull Continuation<? super Unit> continuation) {
+        return executeWrite(() -> clearAllNow(expectedScope), continuation);
     }
 
     @NonNull
