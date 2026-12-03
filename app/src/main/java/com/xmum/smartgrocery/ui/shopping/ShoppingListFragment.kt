@@ -37,6 +37,7 @@ import androidx.navigation.compose.rememberNavController
 import com.xmum.smartgrocery.ui.auth.LocalAuthSession
 import com.xmum.smartgrocery.ui.main.MainActivity
 import com.xmum.smartgrocery.ui.pantrypal.*
+import com.xmum.smartgrocery.data.local.dao.DataScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -156,7 +157,10 @@ class ShoppingListFragment : Fragment() {
 
     @Composable
     private fun ShoppingPage() {
-        val dataContext by (requireActivity().application as com.xmum.smartgrocery.SmartGroceryApp).sessionManager.context.collectAsState(initial = null)
+        val session by (requireActivity().application as com.xmum.smartgrocery.SmartGroceryApp).sessionManager.sessions.collectAsState(initial = null)
+        val items by viewModel.shoppingListItems.collectAsStateWithLifecycle()
+        val selectedScope = session?.userId?.let { DataScope(it, session?.householdId) }
+        var clearTarget by remember { mutableStateOf<DataScope?>(null) }
         val home by householdViewModel.state.collectAsStateWithLifecycle()
         val cart by rememberBoundText(binding.textBudgetCartTotal)
         val remaining by rememberBoundText(binding.textBudgetRemaining)
@@ -171,7 +175,9 @@ class ShoppingListFragment : Fragment() {
             cartTotal = cart.substringAfter(": "), remainingBudget = remaining.substringAfter(": "), budgetStatus = status,
             filterLabels = listOf("Personal", "Household"), selectedFilter = displayedMemberFilter.ordinal,
             summary = summary, hasItems = binding.recyclerViewShoppingList.visibility == View.VISIBLE,
-            canClear = binding.buttonClearChecked.isEnabled,
+            canClear = selectedScope != null && items.isNotEmpty() && items.all {
+                it.householdId == selectedScope.householdId && (it.householdId != null || it.userId == selectedScope.userId)
+            },
             onFilterSelected = { index -> viewModel.setMemberFilter(ShoppingMemberFilter.entries[index]) },
             onHome = { (activity as? MainActivity)?.showPantryFlow(PantryEntry.Home) },
             onPurchaseHistory = { (activity as? MainActivity)?.openPantryAction(PantryAction.PurchaseHistory) },
@@ -179,9 +185,25 @@ class ShoppingListFragment : Fragment() {
             onHousehold = { binding.textHouseholdCount.performClick() },
             onAddItem = { binding.fabAddShoppingItem.performClick() },
             onVoice = { binding.fabVoiceShopping.performClick() },
-            onClearChecked = { binding.buttonClearChecked.performClick() },
+            onClearList = { clearTarget = selectedScope },
             listContent = { BoundLegacyView(binding.recyclerViewShoppingList) },
         )
+        clearTarget?.let { target ->
+            val household = target.householdId != null
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { clearTarget = null },
+                containerColor = PantryColors.Cream,
+                title = { Text(if (household) "Clear household shopping list?" else "Clear personal shopping list?", color = PantryColors.Ink) },
+                text = { Text(if (household)
+                    "Remove all items from this household shopping list? This clears the shared list for all household members."
+                    else "Remove all items from your personal shopping list?", color = PantryColors.Ink) },
+                confirmButton = { TextButton(onClick = {
+                    clearTarget = null
+                    viewModel.clearShoppingList(target)
+                }) { Text("Clear all items", color = PantryColors.Green) } },
+                dismissButton = { TextButton(onClick = { clearTarget = null }) { Text("Cancel", color = PantryColors.Green) } },
+            )
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -224,9 +246,6 @@ class ShoppingListFragment : Fragment() {
         }
         binding.buttonIncreaseWarningDays.setOnClickListener {
             viewModel.increaseExpiryWarningDays()
-        }
-        binding.buttonClearChecked.setOnClickListener {
-            viewModel.clearCheckedItems()
         }
         binding.fabVoiceShopping.setOnClickListener {
             (activity as? com.xmum.smartgrocery.ui.main.MainActivity)?.triggerVoiceInput()
@@ -308,7 +327,6 @@ class ShoppingListFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.allShoppingListItems.collect { items ->
-                    binding.buttonClearChecked.isEnabled = items.any { it.isChecked }
                     updateMemberCounts(items)
                 }
             }

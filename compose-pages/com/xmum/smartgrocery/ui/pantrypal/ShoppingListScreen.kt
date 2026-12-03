@@ -18,7 +18,7 @@ fun ShoppingListScreen(
     filterLabels: List<String>, selectedFilter: Int, summary: String, hasItems: Boolean,
     canClear: Boolean, onFilterSelected: (Int) -> Unit,
     onHome: () -> Unit, onProfile: () -> Unit, onHousehold: () -> Unit, onPurchaseHistory: () -> Unit,
-    onAddItem: () -> Unit, onVoice: () -> Unit, onClearChecked: () -> Unit,
+    onAddItem: () -> Unit, onVoice: () -> Unit, onClearList: () -> Unit,
     listContent: @Composable () -> Unit, modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -75,7 +75,7 @@ fun ShoppingListScreen(
             }
             Text(summary, Modifier.padding(top = 12.dp, bottom = 12.dp), fontSize = 11.sp, color = PantryColors.Muted)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onClearChecked, enabled = canClear) { Text("Clear purchased", fontSize = 12.sp) }
+                TextButton(onClick = onClearList, enabled = canClear) { Text("Clear list", fontSize = 12.sp) }
             }
             Spacer(Modifier.height(64.dp))
         }

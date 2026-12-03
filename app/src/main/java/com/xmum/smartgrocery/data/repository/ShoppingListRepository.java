@@ -116,8 +116,8 @@ public final class ShoppingListRepository {
     }
 
     @NonNull
-    public Object deleteChecked(@NonNull Continuation<? super Unit> completion) {
-        return dao.deleteChecked(completion);
+    public Object clearAll(@NonNull DataScope expectedScope, @NonNull Continuation<? super Unit> completion) {
+        return dao.clearAll(expectedScope, completion);
     }
 
     private Object addChecklistItems(List<ChecklistShoppingMerge.Addition> additions, String assignedTo,

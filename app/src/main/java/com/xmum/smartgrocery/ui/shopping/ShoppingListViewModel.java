@@ -10,6 +10,7 @@ import androidx.room.RoomDatabaseKt;
 
 import com.xmum.smartgrocery.SmartGroceryApp;
 import com.xmum.smartgrocery.data.local.AppDatabase;
+import com.xmum.smartgrocery.data.local.dao.DataScope;
 import com.xmum.smartgrocery.data.local.entity.BudgetEntry;
 import com.xmum.smartgrocery.data.local.entity.GroceryItem;
 import com.xmum.smartgrocery.data.local.entity.ShoppingListItem;
@@ -176,8 +177,10 @@ public final class ShoppingListViewModel extends AndroidViewModel {
         AndroidCoroutines.<Unit>launch(scope, next -> shopping.delete(item, next));
     }
 
-    public void clearCheckedItems() {
-        AndroidCoroutines.<Unit>launch(scope, shopping::deleteChecked);
+    public void clearShoppingList(@NonNull DataScope expectedScope) {
+        AndroidCoroutines.<Unit>launchWithMessage(scope, outgoingMessages,
+                next -> shopping.clearAll(expectedScope, next), unused -> "Shopping list cleared.",
+                "Unable to clear this shopping list. Please try again.");
     }
 
     public void increaseExpiryWarningDays() {
