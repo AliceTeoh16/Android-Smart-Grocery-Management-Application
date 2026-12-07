@@ -1,4 +1,5 @@
 import { Type } from "@google/genai";
+import { recipeQuantity as quantity, validateRecipeUnit } from "./recipe-units.js";
 
 // Additive fields on the existing /recipes/generate response. Shopping/deduction arrays stay intact.
 export const cookingFields = {
@@ -14,6 +15,8 @@ export const cookingPrompt = [
   "Generate ONE complete recipe plan, then derive the checklist AND instructions from that same plan.",
   "ingredients is the COMPLETE required list, including seasonings, cooking oil, water and garnishes actually used. Do not suggest unlisted extras or substitutions in the steps.",
   "Each ingredient has its exact name, TOTAL recipe amount for the requested servings, and is_in_inventory (true only when fully covered; false for missing or partially missing).",
+  "Choose an appropriate culinary unit for each ingredient. Bulk noodles, rice, flour and meat normally use g or kg, never counts of individual noodle strands (for example, 200 g Wheat Noodles, not 200 pcs). Cooking oil, sauces and other liquids may use ml, L, tbsp or tsp; use metric cooking spoons: 1 tbsp = 15 ml and 1 tsp = 5 ml. Whole eggs use pcs (or a measured weight when the recipe calls for weighed eggs); garlic may use cloves and spring onions may use stalks. Use positive decimal numbers, not fractions or vague quantities.",
+  "For each ingredient use the same unit in amount, missing_qty and qty_used, or exactly convertible units (g/kg, ml/L/tbsp/tsp). Never relabel a gram amount as pcs just to match the inventory unit. A piece, pack, bottle or cup does not reveal its weight or size: do not guess a conversion or claim it fully covers a measured recipe amount when its size is unknown; keep that required measured amount missing.",
   "Use exactly the same ingredient names in ingredients, missing_checklist, inventory_deducted and step_ingredients. Every checklist/deduction ingredient must appear in ingredients, and vice versa.",
   "steps is an ordered array of concise instruction strings, without Step 1 prefixes. Include necessary preparation, cooking/baking time, temperature and completion cues appropriate to the requested dish.",
   "step_ingredients is a parallel array: entry i lists the exact ingredient names used in steps[i]. Use [] for a purely equipment/preheating step. Every required ingredient must be used by at least one step.",
@@ -31,15 +34,6 @@ const foodKey = name => {
   return normalized.replace(/\s+/g," ").split(" ").map(word => plurals.get(word) || word).join(" ");
 };
 const text = (value, max) => typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
-function quantity(value) {
-  const match = String(value).trim().match(/^(\d+(?:\.\d+)?)\s*([a-z]+)?/i);
-  if (!match || Number(match[1]) <= 0) return null;
-  const units = { kg: [1000,"g"], l: [1000,"ml"], liter: [1000,"ml"], litres: [1000,"ml"],
-    pc: [1,"pcs"], piece: [1,"pcs"], pieces: [1,"pcs"] };
-  const unit = (match[2] || "").toLowerCase();
-  const [scale, normalized] = units[unit] || [1, unit];
-  return { amount: Number(match[1]) * scale, unit: normalized };
-}
 
 export function normalizeCookingFields(value, missing, covered) {
   if (!Array.isArray(value?.ingredients) || value.ingredients.length < 1 || value.ingredients.length > 40 ||
@@ -59,9 +53,13 @@ export function normalizeCookingFields(value, missing, covered) {
     if (!checklistNames.has(name)) throw new Error(`Recipe ingredient is absent from the checklist: ${item.name}.`);
     names.add(name);
     const total = quantity(item.amount);
+    validateRecipeUnit(item.name, name, total);
     for (const row of [...missing, ...covered].filter(row => foodKey(row.name) === name)) {
       const needed = quantity(row.missing_qty || row.qty_used);
-      if (needed && needed.unit === total.unit && needed.amount > total.amount + 0.000001) {
+      if (!needed || needed.unit !== total.unit) {
+        throw new Error(`Inconsistent recipe/checklist units for ${item.name}. Use the same or exactly convertible units; never convert unknown pieces or containers into grams or ml.`);
+      }
+      if (needed.amount > total.amount + 0.000001) {
         throw new Error("Recipe amount is smaller than its checklist amount.");
       }
     }
