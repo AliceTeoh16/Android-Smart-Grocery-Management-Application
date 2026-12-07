@@ -104,6 +104,12 @@ public final class ShoppingListRepository {
     }
 
     @NonNull
+    public Object updateEstimatedTotal(@NonNull ShoppingListItem item, double total,
+            @NonNull Continuation<? super Unit> completion) {
+        return dao.updateEstimatedTotal(item, total, completion);
+    }
+
+    @NonNull
     public Object assignTo(@NonNull ShoppingListItem item, @NonNull String assignee,
             @NonNull Continuation<? super Unit> completion) {
         return inTarget(assignee, next -> dao.assignTo(item.getId(), assignee, next), completion);

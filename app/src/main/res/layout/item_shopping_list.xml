@@ -28,9 +28,14 @@
             android:layout_marginTop="6dp" android:textSize="10sp" android:paddingHorizontal="8dp" android:paddingVertical="5dp"
             app:layout_constraintStart_toStartOf="@id/text_item_name" app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toBottomOf="@id/shopping_item_detail" />
+        <Button android:id="@+id/button_edit_estimate" style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="40dp" android:minHeight="0dp" android:minWidth="0dp"
+            android:paddingHorizontal="0dp" android:insetTop="0dp" android:insetBottom="0dp"
+            android:text="Edit estimated price" android:textAllCaps="false" android:textColor="#315B40" android:textSize="11sp"
+            app:layout_constraintStart_toStartOf="@id/text_item_name" app:layout_constraintTop_toBottomOf="@id/text_category" />
         <TextView android:id="@+id/text_added_by" android:layout_width="0dp" android:layout_height="wrap_content" android:visibility="gone"
             android:textSize="10sp" android:textColor="#738075" android:layout_marginTop="4dp" android:maxLines="2" android:ellipsize="end"
-            app:layout_constraintStart_toStartOf="@id/text_item_name" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/text_category" />
+            app:layout_constraintStart_toStartOf="@id/text_item_name" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/button_edit_estimate" />
         <View android:layout_width="0dp" android:layout_height="0.5dp" android:background="#DEE4D8"
             app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toBottomOf="@id/text_added_by" android:layout_marginTop="6dp" app:layout_constraintBottom_toBottomOf="parent" />
     </androidx.constraintlayout.widget.ConstraintLayout>

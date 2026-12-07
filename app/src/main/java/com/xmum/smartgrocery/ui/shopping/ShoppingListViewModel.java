@@ -113,9 +113,14 @@ public final class ShoppingListViewModel extends AndroidViewModel {
             if (!checked) {
                 return shopping.setChecked(item, false, next);
             }
-            double price = Math.max(1, item.getQuantityNeeded()) * item.getEstimatedUnitPrice();
-            return completePurchase(item, price / purchasedInventoryQuantity(item), next);
+            return outgoingMessages.emit("Enter the actual total paid to confirm this purchase.", next);
         });
+    }
+
+    public void updateEstimatedTotal(@NonNull ShoppingListItem item, double total) {
+        AndroidCoroutines.<Unit>launchWithMessage(scope, outgoingMessages,
+                next -> shopping.updateEstimatedTotal(item, total, next), unused -> "Estimated price saved.",
+                "Unable to save the estimate. Reopen the item and try again.");
     }
 
     public void completeItemWithPurchasePrice(@NonNull ShoppingListItem item, double totalPricePaid) {

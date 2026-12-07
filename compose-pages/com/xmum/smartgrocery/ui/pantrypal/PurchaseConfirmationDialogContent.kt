@@ -18,11 +18,12 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Only renders the existing purchase form; validation and purchase calculations stay in its host. */
+/** Renders total-price entry; the host keeps estimates separate from confirmed purchase writes. */
 @Composable
 fun PurchaseConfirmationDialogContent(
     itemName: String, price: String, priceError: String?,
     onPriceChange: (String) -> Unit, onConfirm: () -> Unit, onCancel: () -> Unit,
+    editingEstimate: Boolean = false, quantityLabel: String = "all items",
 ) {
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.85f
     Surface(color = PantryColors.Cream, contentColor = PantryColors.Ink, shape = RoundedCornerShape(28.dp)) {
@@ -31,7 +32,7 @@ fun PurchaseConfirmationDialogContent(
                 .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)
                 .padding(top = 20.dp, bottom = 100.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Confirm purchase", Modifier.weight(1f), color = PantryColors.Ink,
+                    Text(if (editingEstimate) "Edit estimated price" else "Confirm purchase", Modifier.weight(1f), color = PantryColors.Ink,
                         fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
                         Icon(PantryIcons.Close, "Cancel", Modifier.size(22.dp), tint = PantryColors.Muted)
@@ -43,15 +44,16 @@ fun PurchaseConfirmationDialogContent(
                         Icon(PantryIcons.Basket, null, Modifier.size(28.dp), tint = PantryColors.Green)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Text(itemName, color = PantryColors.Green, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text("Ready for your pantry", Modifier.padding(top = 4.dp),
+                            Text(if (editingEstimate) "Planning your purchase" else "Ready for your pantry", Modifier.padding(top = 4.dp),
                                 color = PantryColors.Green, fontSize = 12.sp)
                         }
                     }
                 }
-                Text("Enter the total price you paid for $itemName.", Modifier.padding(top = 18.dp),
+                Text(if (editingEstimate) "Estimate the total for $quantityLabel of $itemName. This updates your planned cart total only."
+                    else "Enter the actual total price you paid for $itemName.", Modifier.padding(top = 18.dp),
                     fontSize = 13.sp, color = PantryColors.Muted)
                 Spacer(Modifier.height(20.dp))
-                Text("Total price paid (RM)", Modifier.padding(bottom = 8.dp), color = PantryColors.Ink,
+                Text(if (editingEstimate) "Estimated total price (RM)" else "Actual total paid (RM)", Modifier.padding(bottom = 8.dp), color = PantryColors.Ink,
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(value = price, onValueChange = onPriceChange, modifier = Modifier.fillMaxWidth(),
                     singleLine = true, shape = RoundedCornerShape(14.dp), isError = priceError != null,
@@ -63,7 +65,7 @@ fun PurchaseConfirmationDialogContent(
                         unfocusedBorderColor = PantryColors.Border),
                     supportingText = if (priceError == null) null else ({ Text(priceError) }))
                 Spacer(Modifier.height(24.dp))
-                FeatureAction("Confirm purchase", onConfirm, icon = PantryIcons.Check)
+                FeatureAction(if (editingEstimate) "Save estimate" else "Confirm purchase", onConfirm, icon = PantryIcons.Check)
                 Spacer(Modifier.height(10.dp))
                 FeatureAction("Cancel", onCancel, color = PantryColors.Pastel, contentColor = PantryColors.Green)
             }

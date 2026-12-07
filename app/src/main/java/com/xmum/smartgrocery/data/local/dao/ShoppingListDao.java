@@ -164,6 +164,27 @@ public abstract class ShoppingListDao extends ScopedDao {
     }
 
     @Transaction
+    protected void updateEstimatedTotalNow(@NonNull ShoppingListItem expected, double total) {
+        if (!Double.isFinite(total) || total < 0.0) {
+            throw new IllegalArgumentException("Enter a valid estimated total price.");
+        }
+        ShoppingListItem current = readById(expected.getId());
+        if (current == null || current.isChecked()
+                || !current.getUserId().equals(expected.getUserId())
+                || !Objects.equals(current.getHouseholdId(), expected.getHouseholdId())
+                || current.getQuantityNeeded() != expected.getQuantityNeeded()) {
+            throw new IllegalStateException("Shopping item changed. Reopen Edit estimated price and try again.");
+        }
+        ShoppingListItem updated = current.copy(current.getId(), current.getSourceItemId(), current.getItemName(),
+                current.getCategory(), current.getQuantityNeeded(), current.getQuantityLabel(),
+                total / Math.max(1, current.getQuantityNeeded()), current.getAddedBy(), current.getAssignedTo(),
+                current.isChecked(), current.getCreatedAt(), System.currentTimeMillis(), current.getSubcategory(),
+                current.getUserId(), current.getHouseholdId(), current.getAddedByName(), current.getLastModifiedByName(),
+                current.getLastModifiedAction(), current.getLastModifiedAt());
+        updateNow(updated);
+    }
+
+    @Transaction
     protected void assignToNow(int id, @NonNull String assignedTo, long updatedAt) {
         ShoppingListItem item = accessibleById(id);
         if (item == null) {
@@ -306,6 +327,12 @@ public abstract class ShoppingListDao extends ScopedDao {
     public final Object update(@NonNull ShoppingListItem item,
             @NonNull Continuation<? super Integer> continuation) {
         return execute(true, () -> updateNow(item), continuation);
+    }
+
+    @NonNull
+    public final Object updateEstimatedTotal(@NonNull ShoppingListItem item, double total,
+            @NonNull Continuation<? super Unit> continuation) {
+        return executeWrite(() -> updateEstimatedTotalNow(item, total), continuation);
     }
 
     @NonNull
