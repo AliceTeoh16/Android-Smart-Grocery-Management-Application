@@ -99,7 +99,7 @@ class ShoppingTotalPriceTest {
             assertEquals(if (assignee == "Me") null else home.householdId, row.householdId)
             val impact = withTimeout(5000) { model.budgetImpact.first { it.cartTotal > 0 } }
             assertEquals(amount, impact.cartTotal, 0.000001)
-            scenario.onActivity { model.setItemChecked(row, true) }
+            scenario.onActivity { model.completeItemWithPurchasePrice(row, total.toDouble()) }
             eventually { runBlocking { db.shoppingListDao().getShoppingListItems().first().isEmpty() && db.groceryDao().getPurchaseHistory().first().isNotEmpty() } }
             val purchased = db.groceryDao().getAllItemsOnce().single()
             assertEquals(purchasedQuantity, purchased.quantity)

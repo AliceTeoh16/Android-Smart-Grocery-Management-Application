@@ -15,7 +15,8 @@ import com.xmum.smartgrocery.databinding.ItemShoppingListBinding
 class ShoppingListAdapter(
     private val onCheckedChange: (ShoppingListItem, Boolean) -> Unit,
     private val onAssignClick: (ShoppingListItem, View) -> Unit,
-    private val onDelete: (ShoppingListItem) -> Unit
+    private val onDelete: (ShoppingListItem) -> Unit,
+    private val onEditEstimate: (ShoppingListItem) -> Unit
 ) : ListAdapter<ShoppingListItem, ShoppingListAdapter.ViewHolder>(DiffCallback()) {
 
     inner class ViewHolder(private val binding: ItemShoppingListBinding) :
@@ -57,10 +58,13 @@ class ShoppingListAdapter(
             binding.buttonDelete.setOnClickListener {
                 onDelete(item)
             }
+            binding.buttonEditEstimate.visibility = if (item.isChecked) View.GONE else View.VISIBLE
+            binding.buttonEditEstimate.contentDescription = "Edit estimated price for ${item.itemName}"
+            binding.buttonEditEstimate.setOnClickListener { onEditEstimate(item) }
         }
 
         private fun handlePurchasedChange(item: ShoppingListItem, checked: Boolean) {
-            if (checked && item.estimatedUnitPrice <= 0.0) {
+            if (checked) {
                 binding.checkboxPurchased.setOnCheckedChangeListener(null)
                 binding.checkboxPurchased.isChecked = false
                 binding.checkboxPurchased.setOnCheckedChangeListener { _, newChecked ->
@@ -71,19 +75,8 @@ class ShoppingListAdapter(
                 return
             }
 
-            if (checked) {
-                applyPurchasedVisual(true)
-                binding.root.animate()
-                    .alpha(0f)
-                    .setDuration(220L)
-                    .withEndAction {
-                        onCheckedChange(item, true)
-                    }
-                    .start()
-            } else {
-                applyPurchasedVisual(false)
-                onCheckedChange(item, false)
-            }
+            applyPurchasedVisual(false)
+            onCheckedChange(item, false)
         }
 
         private fun applyPurchasedVisual(isPurchased: Boolean) {

@@ -226,14 +226,15 @@ class ShoppingListFragment : Fragment() {
     private fun setupRecyclerView() {
         adapter = ShoppingListAdapter(
             onCheckedChange = { item, checked ->
-                if (checked && item.estimatedUnitPrice <= 0.0) {
+                if (checked) {
                     showPurchasePriceDialog(item)
                 } else {
                     viewModel.setItemChecked(item, checked)
                 }
             },
             onAssignClick = { item, anchor -> showAssigneeMenu(item, anchor) },
-            onDelete = { item -> viewModel.deleteItem(item) }
+            onDelete = { item -> viewModel.deleteItem(item) },
+            onEditEstimate = { item -> showEstimatedPriceDialog(item) }
         )
         binding.recyclerViewShoppingList.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerViewShoppingList.itemAnimator = null
@@ -421,10 +422,19 @@ class ShoppingListFragment : Fragment() {
     }
 
     private fun showPurchasePriceDialog(item: ShoppingListItem) {
+        showItemPriceDialog(item, editingEstimate = false)
+    }
+
+    private fun showEstimatedPriceDialog(item: ShoppingListItem) {
+        showItemPriceDialog(item, editingEstimate = true)
+    }
+
+    private fun showItemPriceDialog(item: ShoppingListItem, editingEstimate: Boolean) {
         val priceInput = EditText(requireContext()).apply {
-            hint = "Total price paid"
+            hint = if (editingEstimate) "Estimated total price" else "Actual total paid"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setSingleLine(true)
+            if (editingEstimate) setText(String.format(java.util.Locale.US, "%.2f", item.quantityNeeded * item.estimatedUnitPrice))
         }
         val content = ComposeView(requireContext()).apply {
             id = R.id.purchase_confirmation_compose_view
@@ -448,6 +458,8 @@ class ShoppingListFragment : Fragment() {
             PantryPalTheme {
                 PurchaseConfirmationDialogContent(
                     itemName = item.itemName, price = price, priceError = priceError,
+                    editingEstimate = editingEstimate,
+                    quantityLabel = item.quantityLabel.ifBlank { "${item.quantityNeeded} items" },
                     onPriceChange = {
                         priceInput.setText(it)
                         priceInput.error = null
@@ -465,13 +477,17 @@ class ShoppingListFragment : Fragment() {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val price = priceInput.text?.toString()?.trim()?.toDoubleOrNull()
-                if (price == null || price <= 0.0) {
-                    priceInput.error = "Enter a valid price"
+                if (price == null || !price.isFinite() || price < 0.0 || (!editingEstimate && price == 0.0)) {
+                    priceInput.error = if (editingEstimate) "Enter a valid estimated total (0 or more)" else "Enter the actual total paid"
                     return@setOnClickListener
                 }
 
-                viewModel.completeItemWithPurchasePrice(item, price)
-                Toast.makeText(requireContext(), "${item.itemName} saved to inventory", Toast.LENGTH_SHORT).show()
+                if (editingEstimate) {
+                    viewModel.updateEstimatedTotal(item, price)
+                } else {
+                    viewModel.completeItemWithPurchasePrice(item, price)
+                    Toast.makeText(requireContext(), "${item.itemName} saved to inventory", Toast.LENGTH_SHORT).show()
+                }
                 dialog.dismiss()
             }
         }
