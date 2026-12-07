@@ -80,10 +80,22 @@ fun ShoppingListScreen(
             Spacer(Modifier.height(64.dp))
         }
         Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), color = PantryColors.Cream) {
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
-                VoiceCommandCard("Tap mic to add items by voice", onVoice)
-                Spacer(Modifier.height(8.dp))
-                FeatureAction("Add an item", onAddItem, icon = PantryIcons.Plus)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(onClick = onVoice, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = PantryColors.Pastel, contentColor = PantryColors.Green)) {
+                    Icon(PantryIcons.Microphone, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Voice input", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Button(onClick = onAddItem, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PantryColors.Orange, contentColor = Color.White)) {
+                    Icon(PantryIcons.Plus, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add an item", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
