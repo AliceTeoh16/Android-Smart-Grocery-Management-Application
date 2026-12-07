@@ -46,7 +46,7 @@ fun AiChecklistScreen(
             fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         OutlinedTextField(prompt, onPromptChange,
             Modifier.fillMaxWidth().onFocusChanged { onFocusChanged(it.isFocused) },
-            placeholder = { Text("Beef noodle for 2 people", fontSize = 14.sp, color = PantryColors.Muted) },
+            placeholder = { Text("e.g. beef noodle for 2 ppl", fontSize = 14.sp, color = PantryColors.Muted) },
             singleLine = true, shape = RoundedCornerShape(16.dp),
             textStyle = MaterialTheme.typography.bodyMedium,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
