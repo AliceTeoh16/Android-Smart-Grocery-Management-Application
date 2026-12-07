@@ -239,7 +239,7 @@ public final class RecipeRepository {
             int minMatch, int maxRecipes, int warningDays) {
         List<RecipeIngredientDto> ingredients = new ArrayList<>();
         for (GroceryItem item : inventory) {
-            ingredients.add(new RecipeIngredientDto(item.getId(), item.getName(), item.getQuantity(), "pcs",
+            ingredients.add(new RecipeIngredientDto(item.getId(), item.getName(), item.getQuantity(), item.getUnit(),
                     DateUtils.isExpiringWithin(item.getExpiryDate(), warningDays), false));
         }
         return new RecipeRequest(AiSystemPrompts.RECIPE_GENERATOR, ingredients, false, Collections.emptyList(),

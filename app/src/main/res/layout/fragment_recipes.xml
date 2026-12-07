@@ -71,7 +71,7 @@
                 android:layout_marginStart="10dp"
                 android:layout_weight="1"
                 android:background="@android:color/transparent"
-                android:hint="What do you want to cook? e.g. Tomato Beef Noodles for 4 people"
+                android:hint="e.g. beef noodle for 2 ppl"
                 android:imeOptions="actionSearch"
                 android:inputType="text"
                 android:maxLines="1"
