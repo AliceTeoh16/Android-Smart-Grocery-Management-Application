@@ -70,6 +70,7 @@ fun AiChecklistScreen(
         }
         val result = state.checklistResult
         if (result != null) {
+            val cooked = state.activeChecklistStatus == "cooked"
             Spacer(Modifier.height(12.dp))
             FeatureCard(color = PantryColors.Pastel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -126,8 +127,10 @@ fun AiChecklistScreen(
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = selectable.isSelected,
                             onCheckedChange = { onInventorySelectionChanged(ingredient, it) },
-                            enabled = state.activeChecklistStatus == "pending" && !state.isLoading && !state.isAddingToShopping,
-                            modifier = Modifier.semantics { contentDescription = "Use ${ingredient.item}" },
+                            enabled = state.canSelectShoppingItems,
+                            modifier = Modifier.semantics {
+                                contentDescription = if (cooked) "Select ${ingredient.item} for shopping" else "Use ${ingredient.item}"
+                            },
                             colors = CheckboxDefaults.colors(checkedColor = PantryColors.Green))
                         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                             Text(ingredient.item, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -136,7 +139,7 @@ fun AiChecklistScreen(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("(Fully Covered)", color = PantryColors.Green, fontSize = 10.sp)
-                            Text("In stock", color = PantryColors.Green, fontSize = 10.sp)
+                            Text(if (cooked) "At generation" else "In stock", color = PantryColors.Green, fontSize = 10.sp)
                             if (selectable.isAddedToShopping) {
                                 Spacer(Modifier.height(4.dp))
                                 FeatureBadge("Added", PantryColors.Pastel, PantryColors.Green)
@@ -150,8 +153,10 @@ fun AiChecklistScreen(
                     Text("No missing items", Modifier.padding(vertical = 12.dp), color = PantryColors.Green, fontSize = 13.sp)
                 }
             }
-            if (state.selectableInventoryItems.isNotEmpty()) Text(
+            if (state.activeChecklistStatus == "pending" && state.selectableInventoryItems.isNotEmpty()) Text(
                 "Checked in-stock items will be deducted when you mark this meal as cooked.",
+                Modifier.padding(top = 8.dp), fontSize = 11.sp, color = PantryColors.Muted)
+            if (cooked) Text("Cooked checklist · Select ingredients to shop for again.",
                 Modifier.padding(top = 8.dp), fontSize = 11.sp, color = PantryColors.Muted)
         }
         if (state.generationError != null) {

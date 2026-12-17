@@ -40,6 +40,7 @@ class RecipeFragment : Fragment() {
     private val viewModel: RecipeViewModel by activityViewModels()
     private lateinit var adapter: RecipeAdapter
     private var handledAutoGenerate = false
+    private var bindingPromptFromState = false
     private var searchHasFocus = false
     private var displayedChecklistState by mutableStateOf(ChecklistUiState())
     private var renderedIngredients: List<com.xmum.smartgrocery.data.local.entity.GroceryItem>? = null
@@ -50,6 +51,8 @@ class RecipeFragment : Fragment() {
     companion object {
         private const val ARG_AUTO_GENERATE = "auto_generate"
         private const val ARG_VOICE_PROMPT = "voice_prompt"
+        private const val STATE_OPEN_CHECKLIST = "open_checklist"
+        private const val STATE_VOICE_GENERATED = "voice_generated"
 
         fun newInstance(autoGenerate: Boolean = false, voicePrompt: String? = null): RecipeFragment {
             return RecipeFragment().apply {
@@ -76,6 +79,14 @@ class RecipeFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        if (savedInstanceState == null) {
+            viewModel.startFreshChecklist()
+        } else {
+            handledAutoGenerate = savedInstanceState.getBoolean(STATE_VOICE_GENERATED)
+            savedInstanceState.getString(STATE_OPEN_CHECKLIST)?.let { id ->
+                if (id != viewModel.openChecklistId) viewModel.restoreChecklistById(id)
+            }
+        }
         setupRecyclerView()
         loadHeroImage()
         setupListeners()
@@ -135,7 +146,7 @@ class RecipeFragment : Fragment() {
         binding.editRecipeSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                viewModel.setPrompt(s?.toString().orEmpty())
+                if (!bindingPromptFromState) viewModel.setPrompt(s?.toString().orEmpty())
             }
             override fun afterTextChanged(s: Editable?) {}
         })
@@ -187,8 +198,13 @@ class RecipeFragment : Fragment() {
                     viewModel.uiState.collect { state ->
                         // Restoring history hydrates the prompt as well as the recipe/checklist state.
                         if (binding.editRecipeSearch.text?.toString() != state.userPrompt) {
-                            binding.editRecipeSearch.setText(state.userPrompt)
-                            binding.editRecipeSearch.setSelection(state.userPrompt.length)
+                            bindingPromptFromState = true
+                            try {
+                                binding.editRecipeSearch.setText(state.userPrompt)
+                                binding.editRecipeSearch.setSelection(state.userPrompt.length)
+                            } finally {
+                                bindingPromptFromState = false
+                            }
                         }
                         updateIngredientChips(state)
                         updateSearchHistory(state)
@@ -318,8 +334,8 @@ class RecipeFragment : Fragment() {
         }
 
         val showAddButton = result != null && (missingItems.isNotEmpty() || state.selectableInventoryItems.isNotEmpty()) && state.generationError == null
-        binding.buttonAddSelectedToShopping.visibility = if (showAddButton && isPending) View.VISIBLE else View.GONE
-        binding.buttonAddSelectedToShopping.isEnabled = showAddButton && isPending && state.selectedShoppingCount > 0 && !state.isLoading && !state.isAddingToShopping
+        binding.buttonAddSelectedToShopping.visibility = if (showAddButton && state.allowsShopping) View.VISIBLE else View.GONE
+        binding.buttonAddSelectedToShopping.isEnabled = showAddButton && state.canSelectShoppingItems && state.selectedShoppingCount > 0
         binding.buttonAddSelectedToShopping.text = if (state.selectedShoppingCount > 0) {
             "Add Selected (${state.selectedShoppingCount}) to Shopping List"
         } else {
@@ -418,6 +434,8 @@ class RecipeFragment : Fragment() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(STATE_OPEN_CHECKLIST, viewModel.openChecklistId)
+        outState.putBoolean(STATE_VOICE_GENERATED, handledAutoGenerate)
         _binding?.let { saveLegacyUiState(it.root, outState) }
     }
 }

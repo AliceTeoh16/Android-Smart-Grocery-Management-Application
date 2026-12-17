@@ -35,7 +35,11 @@ class ChecklistInventorySelectionUiTest {
     private var tomato = 0
     private fun open() {
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        scenario!!.onActivity { it.openPantryAction(PantryAction.AiChecklist) }
+        scenario!!.onActivity {
+            it.openPantryAction(PantryAction.AiChecklist)
+            it.supportFragmentManager.executePendingTransactions()
+            ViewModelProvider(it)[RecipeViewModel::class.java].restoreChecklistById(checklist.id)
+        }
         visit("Use Eggs")
     }
     private fun fixture(household: Boolean = false, test: suspend () -> Unit): Unit = runBlocking {

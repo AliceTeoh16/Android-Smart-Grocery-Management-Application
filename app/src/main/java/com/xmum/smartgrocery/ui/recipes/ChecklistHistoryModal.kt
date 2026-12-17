@@ -15,8 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.xmum.smartgrocery.ui.main.MainActivity
-import com.xmum.smartgrocery.ui.pantrypal.PantryAction
 import com.xmum.smartgrocery.R
 import com.xmum.smartgrocery.ui.pantrypal.ChecklistHistoryScreen
 import com.xmum.smartgrocery.ui.pantrypal.PantryPalTheme
@@ -94,9 +92,7 @@ class ChecklistHistoryModal : BottomSheetDialogFragment() {
     private fun openChecklist(checklist: SavedChecklist) {
         viewModel.restoreChecklistById(checklist.id) {
             if (!isAdded || parentFragmentManager.isStateSaved) return@restoreChecklistById
-            val host = activity as? MainActivity
             dismiss()
-            host?.openPantryAction(PantryAction.AiChecklist)
         }
     }
 
