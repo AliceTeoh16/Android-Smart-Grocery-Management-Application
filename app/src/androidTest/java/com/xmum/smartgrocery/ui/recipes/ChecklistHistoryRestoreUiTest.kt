@@ -79,7 +79,12 @@ class ChecklistHistoryRestoreUiTest {
         val newer = saved(2000L, 4)
         database.checklistHistoryDao().saveWithPruning(ChecklistHistorySnapshot.encode(older))
         database.checklistHistoryDao().saveWithPruning(ChecklistHistorySnapshot.encode(newer))
+        instrumentation.targetContext.getSharedPreferences("ai_checklist_store", Context.MODE_PRIVATE)
+            .edit().putString("active_history_id", newer.id).commit()
         open()
+        visit("Ready to check")
+        assertNull(state().checklistResult)
+        assertEquals("", state().userPrompt)
         click("Checklist History"); visit(openLabel(older)); visit(openLabel(newer))
         assertNull(find("Required Ingredients:")); capture("cards")
         click(openLabel(older))
@@ -100,8 +105,9 @@ class ChecklistHistoryRestoreUiTest {
         assertTrue(state().selectableMissingItems.single().isSelected)
         assertEquals(newer.steps, state().checklistResult!!.steps)
         scenario!!.close(); scenario = null
-        // No preference payload exists. A new ViewModel must use only the stored Room snapshot.
-        open(); eventually { state().checklistResult?.servings == 4 }
+        // A fresh visit stays blank until a saved Room snapshot is explicitly selected.
+        open(); visit("Ready to check")
+        assertNull(state().checklistResult)
         click("Checklist History"); click(openLabel(older))
         eventually { state().checklistResult?.servings == 2 && state().selectableInventoryItems.single().isSelected }
         assertFalse(state().selectableMissingItems.single().isSelected)
@@ -130,6 +136,18 @@ class ChecklistHistoryRestoreUiTest {
         val first = database.checklistHistoryDao().getAllChecklistHistorySync().single()
         assertEquals(response.steps, ChecklistHistorySnapshot.decode(first).steps)
         assertEquals("Beef noodle for 2", ChecklistHistorySnapshot.decode(first).userPrompt)
+        scenario!!.onActivity {
+            it.openPantryAction(PantryAction.Inventory)
+            it.supportFragmentManager.executePendingTransactions()
+            it.openPantryAction(PantryAction.AiChecklist)
+            it.supportFragmentManager.executePendingTransactions()
+        }
+        visit("Ready to check")
+        eventually { state().checklistResult == null && state().userPrompt.isEmpty() && !state().isLoading }
+        assertEquals(1, database.checklistHistoryDao().getCount())
+        click("Checklist History"); click(openLabel(ChecklistHistorySnapshot.decode(first)))
+        visit("Select Noodles")
+        assertEquals(1, calls.get())
         instrumentation.runOnMainSync { viewModel.generateChecklist("Beef noodle again") }
         eventually { runBlocking { database.checklistHistoryDao().getCount() == 2 } && !state().isLoading }
         val second = database.checklistHistoryDao().getAllChecklistHistorySync().first()
@@ -146,25 +164,40 @@ class ChecklistHistoryRestoreUiTest {
         assertEquals(2, database.checklistHistoryDao().getCount())
         assertTrue(database.shoppingListDao().getShoppingListItems().first().isEmpty())
     }
-    @Test fun cookedAndCancelledSnapshotsRestoreTheirOriginalChecksAsReadOnly() = fixture {
+    @Test fun cookedHistoryCanShopAgainWithoutChangingCookingRecordAndCancelledHistoryStaysReadOnly() = fixture {
         val cooked = saved(3000L, 6).let { it.copy(status = "cooked",
             uncheckedInventoryItemKeys = listOf(it.inventoryDeducted.single().inventorySelectionKey())) }
         val cancelled = saved(4000L, 8).copy(status = "cancelled", uncheckedMissingItemKeys = listOf("noodles|800 g|pantry"))
         for (item in listOf(cooked,cancelled)) database.checklistHistoryDao().saveWithPruning(ChecklistHistorySnapshot.encode(item))
+        val beef = database.groceryDao().insertWithLog(GroceryItem(name = "Beef", quantity = 600, unit = "g",
+            price = 1.0, category = "Meat", expiryDate = 1900000000000L)).toInt()
         open()
-        for (item in listOf(cooked,cancelled)) {
-            click("Checklist History"); click(openLabel(item))
-            eventually { state().activeChecklistStatus == item.status }
-            assertEquals(item.steps,state().checklistResult!!.steps)
-            assertEquals(item.uncheckedInventoryItemKeys.orEmpty().isEmpty(),state().selectableInventoryItems.single().isSelected)
-            assertEquals(item.uncheckedMissingItemKeys.orEmpty().isEmpty(),state().selectableMissingItems.single().isSelected)
-            assertFalse(state().selectableMissingItems.single().isEditable)
-            visit("Use Beef"); assertFalse(find("Use Beef")!!.isEnabled)
-            assertNull(find("Mark as cooked"))
-        }
+        click("Checklist History"); click(openLabel(cooked))
+        visit("Cooked checklist · Select ingredients to shop for again.")
+        assertEquals(cooked.steps, state().checklistResult!!.steps)
+        assertFalse(state().selectableInventoryItems.single().isSelected)
+        click("Select Noodles")
+        click("Select Beef for shopping")
+        click("Add Selected (1) to Shopping List"); click("Personal Shopping List")
+        eventually { state().selectableInventoryItems.single().isAddedToShopping && !state().isAddingToShopping }
+        val shopping = database.shoppingListDao().getShoppingListItems().first().single()
+        assertEquals("Beef", shopping.itemName)
+        assertEquals("Me", shopping.assignedTo)
+        assertNull(find("Mark as cooked"))
+        val stored = ChecklistHistorySnapshot.decode(database.checklistHistoryDao().getChecklistHistoryById(cooked.id)!!)
+        assertEquals("cooked", stored.status)
+        assertEquals(cooked.uncheckedInventoryItemKeys, stored.uncheckedInventoryItemKeys)
+        assertEquals(cooked.uncheckedMissingItemKeys, stored.uncheckedMissingItemKeys)
+        assertEquals(600, database.groceryDao().getItemById(beef)!!.quantity)
+        assertEquals(listOf("ADD"), database.groceryDao().getLogsForItem(beef).first().map { it.changeType })
+
+        click("Checklist History"); click(openLabel(cancelled))
+        eventually { state().activeChecklistStatus == "cancelled" }
+        assertEquals(cancelled.steps, state().checklistResult!!.steps)
+        assertFalse(state().selectableMissingItems.single().isEditable)
+        visit("Use Beef"); assertFalse(find("Use Beef")!!.isEnabled)
+        assertNull(find("Mark as cooked"))
         assertEquals(0,calls.get())
-        assertTrue(database.groceryDao().getAllItemsOnce().isEmpty())
-        assertTrue(database.shoppingListDao().getShoppingListItems().first().isEmpty())
     }
     @Test fun clearRequiresConfirmationDeletesOnlyHistoryAndStaysEmptyAfterReopen() = fixture {
         val old = saved(1000L,2); val newer = saved(2000L,4)
@@ -227,7 +260,8 @@ class ChecklistHistoryRestoreUiTest {
         database.checklistHistoryDao().saveWithPruning(ChecklistHistorySnapshot.encode(old))
         database.openHelper.writableDatabase.execSQL("CREATE TRIGGER reject_clear_history BEFORE DELETE ON checklist_history BEGIN SELECT RAISE(ABORT, 'test rollback'); END")
         try {
-            open(); click("Checklist History"); click("Clear All History"); click("Clear history")
+            open(); click("Checklist History"); click(openLabel(old)); visit("Ingredient checklist")
+            click("Checklist History"); click("Clear All History"); click("Clear history")
             visit(openLabel(old))
             eventually { !state().isClearingHistory }
             assertEquals(1,database.checklistHistoryDao().getCount())
@@ -252,6 +286,7 @@ class ChecklistHistoryRestoreUiTest {
         dao.insertManual(ShoppingListItem(itemName="Noodles",category="Pantry",quantityNeeded=200,
             quantityLabel="200g",estimatedUnitPrice=0.0,assignedTo="Me",isChecked=true))
         open()
+        click("Checklist History"); click(openLabel(newer))
         eventually { state().selectableMissingItems.singleOrNull()?.isAddedToShopping==true && state().selectableInventoryItems.single().isAddedToShopping }
         visit("Noodles"); visit("400 g"); visit("Added to shopping list")
         val name=android.graphics.Rect(); val quantity=android.graphics.Rect(); val badge=android.graphics.Rect()
@@ -278,7 +313,7 @@ class ChecklistHistoryRestoreUiTest {
     @Test fun addedIngredientsCanBeSelectedAgainAndAccumulateFromAnyHistoryWithinChosenList() = fixture {
         val older=saved(1000L,2); val newer=saved(2000L,2)
         for (item in listOf(older,newer)) database.checklistHistoryDao().saveWithPruning(ChecklistHistorySnapshot.encode(item))
-        open(); click("Use Beef")
+        open(); click("Checklist History"); click(openLabel(newer)); click("Use Beef")
         click("Add Selected (1) to Shopping List"); click("Personal Shopping List")
         eventually { state().selectableMissingItems.single().isAddedToShopping && !state().isAddingToShopping }
         val first=database.shoppingListDao().getShoppingListItems().first().single()

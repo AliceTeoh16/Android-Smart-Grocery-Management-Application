@@ -20,6 +20,8 @@ data class ChecklistUiState(
     val isClearingHistory: Boolean = false,
     val isAddingToShopping: Boolean = false
 ) {
+    val allowsShopping: Boolean get() = RecipeViewModel.allowsShopping(activeChecklistStatus)
+    val canSelectShoppingItems: Boolean get() = allowsShopping && !isLoading && !isClearingHistory && !isAddingToShopping
     val selectedShoppingItems: List<RecipeRepository.MissingChecklistItem> get() =
         selectableMissingItems.filter { it.isSelected }.map { it.checklistItem } +
             selectableInventoryItems.filter { it.isSelected }.map { it.inventoryItem.asShoppingItem(availableIngredients) }

@@ -170,7 +170,8 @@ public final class RecipeViewModel extends AndroidViewModel {
     @SuppressWarnings("unchecked")
     private static ChecklistUiState presentState(Object[] values) {
         Set<String> pending = (Set<String>) values[13];
-        boolean editable = STATUS_PENDING.equals(values[9]) && !(Boolean) values[4] && !(Boolean) values[14];
+        boolean editable = allowsShopping((String) values[9]) && !(Boolean) values[4]
+                && !(Boolean) values[12] && !(Boolean) values[14];
         List<SelectableChecklistItem> missing = new ArrayList<>();
         int selected = 0;
         for (SelectableChecklistItem row : (List<SelectableChecklistItem>) values[8]) {
@@ -225,23 +226,8 @@ public final class RecipeViewModel extends AndroidViewModel {
 
     private void finishHistorySetup(List<ChecklistHistoryItem> rows) {
         updateHistoryRows(rows);
-        checklistPrefs.edit().putBoolean(ROOM_HISTORY_MIGRATED, true).remove(SAVED_CHECKLISTS_KEY).apply();
-        if (requestVersion == 0L) {
-            String activeId = checklistPrefs.getString(ACTIVE_HISTORY_KEY, null);
-            SavedChecklist pending = null;
-            for (SavedChecklist saved : savedChecklists.getValue()) {
-                if (saved.getId().equals(activeId)) {
-                    hydrate(saved);
-                    return;
-                }
-                if (pending == null && STATUS_PENDING.equals(saved.getStatus())) {
-                    pending = saved;
-                }
-            }
-            if (pending != null) {
-                hydrate(pending);
-            }
-        }
+        checklistPrefs.edit().putBoolean(ROOM_HISTORY_MIGRATED, true).remove(SAVED_CHECKLISTS_KEY)
+                .remove(ACTIVE_HISTORY_KEY).apply();
     }
 
     private void updateHistoryRows(List<ChecklistHistoryItem> rows) {
@@ -275,6 +261,18 @@ public final class RecipeViewModel extends AndroidViewModel {
         userPrompt.setValue(prompt);
     }
 
+    /** A new page visit clears the open result, never the saved history. */
+    public void startFreshChecklist() {
+        requestVersion++;
+        cancelGeneration();
+        isLoading.setValue(false);
+        clearActiveChecklist();
+    }
+
+    @Nullable
+    public String getOpenChecklistId() {
+        return activeChecklistId.getValue();
+    }
 
     public void generateChecklist() {
         generateChecklist(null);
@@ -370,7 +368,7 @@ public final class RecipeViewModel extends AndroidViewModel {
         }
         missingItems.setValue(rows);
         SavedChecklist snapshot = activeSnapshot;
-        if (snapshot != null) {
+        if (snapshot != null && STATUS_PENDING.equals(snapshot.getStatus())) {
             updateSnapshotLocally(withChoices(snapshot, snapshot.getStatus(), snapshot.getAddedShoppingItemKeys(),
                     snapshot.getUncheckedInventoryItemKeys(), unchecked));
         }
@@ -395,7 +393,7 @@ public final class RecipeViewModel extends AndroidViewModel {
         }
         inventoryItems.setValue(rows);
         SavedChecklist snapshot = activeSnapshot;
-        if (snapshot != null) {
+        if (snapshot != null && STATUS_PENDING.equals(snapshot.getStatus())) {
             updateSnapshotLocally(withChoices(snapshot, snapshot.getStatus(), snapshot.getAddedShoppingItemKeys(),
                     unchecked, snapshot.getUncheckedMissingItemKeys()));
         }
@@ -403,8 +401,7 @@ public final class RecipeViewModel extends AndroidViewModel {
 
     public void addSelectedMissingItemsToShoppingList(@NonNull String assignedTo) {
         SavedChecklist source = activeSnapshot;
-        if (addingToShopping.getValue() || clearingHistory.getValue() || isLoading.getValue()
-                || source == null || !STATUS_PENDING.equals(source.getStatus())) {
+        if (source == null || !selectionEditable()) {
             return;
         }
 
@@ -468,8 +465,10 @@ public final class RecipeViewModel extends AndroidViewModel {
         Set<String> previous = new LinkedHashSet<>(orEmpty(current.getAddedShoppingItemKeys()));
         previous.addAll(added);
         Set<String> unchecked = new LinkedHashSet<>(orEmpty(current.getUncheckedMissingItemKeys()));
-        for (MissingChecklistItem item : missing) {
-            unchecked.add(ChecklistSelection.missingKey(item));
+        if (STATUS_PENDING.equals(current.getStatus())) {
+            for (MissingChecklistItem item : missing) {
+                unchecked.add(ChecklistSelection.missingKey(item));
+            }
         }
         SavedChecklist updated = withChoices(current, current.getStatus(), new ArrayList<>(previous),
                 current.getUncheckedInventoryItemKeys(), new ArrayList<>(unchecked));
@@ -644,7 +643,7 @@ public final class RecipeViewModel extends AndroidViewModel {
         List<String> uncheckedMissing = orEmpty(snapshot.getUncheckedMissingItemKeys());
         for (MissingChecklistItem item : snapshot.getMissingChecklist()) {
             missing.add(new SelectableChecklistItem(item, !uncheckedMissing.contains(ChecklistSelection.missingKey(item)),
-                    false, STATUS_PENDING.equals(snapshot.getStatus())));
+                    false, allowsShopping(snapshot.getStatus())));
         }
         missingItems.setValue(missing);
         List<SelectableInventoryChecklistItem> inventory = new ArrayList<>();
@@ -658,7 +657,6 @@ public final class RecipeViewModel extends AndroidViewModel {
         hasGenerated.setValue(true);
         isLoading.setValue(false);
         userPrompt.setValue(snapshot.getUserPrompt() != null ? snapshot.getUserPrompt() : snapshot.getDishName());
-        checklistPrefs.edit().putString(ACTIVE_HISTORY_KEY, snapshot.getId()).apply();
     }
 
     private void updateSnapshotLocally(SavedChecklist snapshot) {
@@ -685,7 +683,6 @@ public final class RecipeViewModel extends AndroidViewModel {
 
     private void clearActiveChecklist() {
         activeSnapshot = null;
-        checklistPrefs.edit().remove(ACTIVE_HISTORY_KEY).apply();
         activeChecklistId.setValue(null);
         activeChecklistStatus.setValue(null);
         clearResult();
@@ -701,7 +698,12 @@ public final class RecipeViewModel extends AndroidViewModel {
     }
 
     private boolean selectionEditable() {
-        return STATUS_PENDING.equals(activeChecklistStatus.getValue()) && !isLoading.getValue() && !addingToShopping.getValue();
+        return allowsShopping(activeChecklistStatus.getValue()) && !isLoading.getValue()
+                && !clearingHistory.getValue() && !addingToShopping.getValue();
+    }
+
+    public static boolean allowsShopping(@Nullable String status) {
+        return STATUS_PENDING.equals(status) || STATUS_COOKED.equals(status);
     }
 
     private void cancelGeneration() {

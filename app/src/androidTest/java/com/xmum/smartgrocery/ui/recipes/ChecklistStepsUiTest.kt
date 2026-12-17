@@ -46,7 +46,11 @@ class ChecklistStepsUiTest {
                 checklist.status, checklist.createdAt, gson.toJson(missing), gson.toJson(covered)))
             assertTrue(prefs.edit().putString("saved_checklists", gson.toJson(listOf(checklist))).commit())
             val activity = ActivityScenario.launch(MainActivity::class.java); scenario = activity
-            activity.onActivity { it.openPantryAction(PantryAction.AiChecklist) }
+            activity.onActivity {
+                it.openPantryAction(PantryAction.AiChecklist)
+                it.supportFragmentManager.executePendingTransactions()
+                androidx.lifecycle.ViewModelProvider(it)[RecipeViewModel::class.java].restoreChecklistById(checklist.id)
+            }
             click("View Recipe Steps"); visit(steps[0]); visit(steps.last())
             capture("expanded")
             activity.recreate()
