@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
+import { serveInvitation } from './invitations.js';
 
 const hopHeaders = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
   'te', 'trailer', 'transfer-encoding', 'upgrade']);
@@ -21,7 +22,9 @@ export function createGateway({ aiOrigin = 'http://127.0.0.1:8787', sharingOrigi
   timeoutMs = 120_000, apkPath = fileURLToPath(new URL('../../build/phone-demo/ShelfWise-phone-debug.apk', import.meta.url)) } = {}) {
   const ai = new URL(aiOrigin), sharing = new URL(sharingOrigin);
   return http.createServer(async (request, response) => {
-    const path = new URL(request.url, 'http://gateway').pathname;
+    const url = new URL(request.url, 'http://gateway');
+    const path = url.pathname;
+    if (serveInvitation(request, response, url)) return;
     if (path === '/download/shelfwise.apk' && ['GET', 'HEAD'].includes(request.method)) {
       try {
         const file = await stat(apkPath);

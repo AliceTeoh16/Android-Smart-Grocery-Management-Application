@@ -14,6 +14,25 @@ async function listen(server) {
 async function close(server) {
   await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
 }
+test('serves the Android App Link association and a browser invitation', async () => {
+  const gateway = createGateway();
+  const url = await listen(gateway);
+  try {
+    const association = await fetch(url + '/.well-known/assetlinks.json', { redirect: 'error' });
+    assert.equal(association.status, 200);
+    assert.equal(association.headers.get('content-type'), 'application/json');
+    const [entry] = await association.json();
+    assert.deepEqual(entry.relation, ['delegate_permission/common.handle_all_urls']);
+    assert.equal(entry.target.package_name, 'com.xmum.smartgrocery');
+    assert.match(entry.target.sha256_cert_fingerprints[0], /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+    const page = await fetch(url + '/household/join?code=654321');
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /href="smartgrocery:\/\/household\/join\?code=654321"/);
+    const invalid = await fetch(url + '/household/join?code=%3Cscript%3E');
+    assert.equal(invalid.status, 400);
+    assert.doesNotMatch(await invalid.text(), /<script>/);
+  } finally { await close(gateway); }
+});
 test('routes auth to sharing and preserves AI JSON, binary bodies, status, headers and health capabilities', async () => {
   const stub = label => http.createServer(async (req, res) => {
     if (req.url === '/health') {
